@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LocalVT — Private URL Safety Checker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #09090b;
+      --surface: #111114;
+      --surface-2: #18181c;
+      --border: #242429;
+      --text: #f4f4f5;
+      --text-secondary: #b4b4bd;
+      --muted: #7c7c87;
+
+      /* Single flat accent for primary interactive actions */
+      --accent: #ea580c;
+      --accent-hover: #d94e06;
+
+      /* Semantic verdict & live health colors only */
+      --safe: #22c55e;
+      --suspicious: #f59e0b;
+      --malicious: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    code, pre, .mono { font-family: "IBM Plex Mono", monospace; }
+
+    .container {
+      width: 100%;
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Header */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+    }
+    section, #terminal, #setup { scroll-margin-top: 76px; }
+    .nav-inner {
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .nav-links { display: flex; align-items: center; gap: 24px; }
+    .nav-links a {
+      color: var(--text-secondary);
+      text-decoration: none;
+      font-size: 0.84rem;
+      font-weight: 500;
+      transition: color 0.15s;
+    }
+    .nav-links a:hover { color: var(--text); }
+    .nav-right { display: flex; align-items: center; gap: 12px; }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 5px 11px;
+      border-radius: 999px;
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .status-dot.online { background: var(--safe); }
+    .status-dot.offline { background: var(--malicious); }
+
+    .nav-focus-btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .nav-focus-btn:hover { border-color: #3a3a44; }
+
+    /* Hero & Scanner */
+    .hero {
+      padding: 52px 0 36px;
+      border-bottom: 1px solid var(--border);
+    }
+    .hero h1 {
+      font-size: clamp(1.85rem, 3.6vw, 2.65rem);
+      font-weight: 600;
+      line-height: 1.18;
+      letter-spacing: -0.018em;
+      color: var(--text);
+      max-width: 740px;
+      margin-bottom: 14px;
+      text-wrap: balance;
+    }
+    .hero-sub {
+      font-size: 1rem;
+      color: var(--text-secondary);
+      max-width: 680px;
+      margin-bottom: 26px;
+    }
+
+    .scan-form {
+      display: flex;
+      gap: 8px;
+      max-width: 740px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 6px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+    }
+    .scan-form:focus-within { border-color: #52525e; }
+    .scan-form input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.9rem;
+      padding: 9px 12px;
+    }
+    .scan-form input::placeholder { color: var(--muted); }
+    .scan-btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 9px 20px;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .scan-btn:hover { background: var(--accent-hover); }
+    .scan-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .examples {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .chip {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.76rem;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .chip:hover { border-color: #52525e; color: var(--text); }
+
+    /* Workspace: Sample Switcher + Live Result + Terminal */
+    .workspace { padding: 32px 0 48px; border-bottom: 1px solid var(--border); }
+
+    .workspace-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .sample-tabs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .tab-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-size: 0.8rem;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--surface-2);
+      border-color: #52525e;
+      color: var(--text);
+    }
+    .rerun-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-size: 0.78rem;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .rerun-btn:hover { color: var(--text); border-color: #52525e; }
+
+    .error-banner {
+      display: none;
+      background: rgba(239, 68, 68, 0.1);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+      padding: 12px 14px;
+      border-radius: 6px;
+      font-size: 0.86rem;
+      margin-bottom: 16px;
+    }
+
+    /* Result Cards */
+    .result-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+    }
+    .card-title {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .verdict-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .verdict-pill {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.74rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .v-safe { background: rgba(34, 197, 94, 0.14); color: var(--safe); border: 1px solid rgba(34, 197, 94, 0.35); }
+    .v-suspicious { background: rgba(245, 158, 11, 0.14); color: var(--suspicious); border: 1px solid rgba(245, 158, 11, 0.35); }
+    .v-malicious { background: rgba(239, 68, 68, 0.14); color: var(--malicious); border: 1px solid rgba(239, 68, 68, 0.35); }
+
+    .score-inline {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 1.15rem;
+      font-weight: 600;
+    }
+    .scanned-url {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      word-break: break-all;
+      margin-bottom: 10px;
+    }
+    .site-desc {
+      font-size: 0.94rem;
+      color: var(--text);
+      line-height: 1.58;
+    }
+
+    .reasons-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .reasons-list li {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 9px 12px;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+    }
+
+    /* Checks & Engines Grid */
+    .checks-section-card { margin-bottom: 16px; }
+    .engines-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .engine-row {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 11px 13px;
+      border-radius: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .engine-name { font-size: 0.86rem; font-weight: 600; color: var(--text); }
+    .engine-detail { font-family: "IBM Plex Mono", monospace; font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+    .badge {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.68rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+    .b-clean { background: rgba(34, 197, 94, 0.12); color: var(--safe); }
+    .b-flagged { background: rgba(239, 68, 68, 0.14); color: var(--malicious); }
+
+    .tech-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 10px;
+    }
+    .tech-cell {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      border-radius: 6px;
+    }
+    .tech-k { font-size: 0.73rem; color: var(--muted); margin-bottom: 3px; }
+    .tech-v { font-family: "IBM Plex Mono", monospace; font-size: 0.8rem; color: var(--text); word-break: break-word; }
+
+    /* Real Streaming Terminal */
+    .terminal-window {
+      background: #0b0b0e;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .terminal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+    }
+    .terminal-meta { display: flex; align-items: center; gap: 10px; }
+    .term-state {
+      font-size: 0.7rem;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+    }
+    .term-state.running { color: var(--suspicious); border-color: rgba(245, 158, 11, 0.4); }
+    .term-state.done { color: var(--safe); border-color: rgba(34, 197, 94, 0.35); }
+
+    .terminal-cols, .term-row {
+      display: grid;
+      grid-template-columns: 74px 66px 205px 1fr 84px;
+      gap: 12px;
+      align-items: center;
+    }
+    .terminal-cols {
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border);
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.68rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .terminal-body {
+      padding: 12px 14px 14px;
+      min-height: 220px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.78rem;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .term-cmd {
+      color: var(--text-secondary);
+      padding-bottom: 6px;
+      border-bottom: 1px dashed var(--border);
+      margin-bottom: 2px;
+    }
+    .term-row { padding: 3px 0; }
+    .term-ts { color: var(--muted); font-size: 0.73rem; }
+    .stage-tag {
+      display: inline-block;
+      font-size: 0.69rem;
+      font-weight: 600;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      text-align: center;
+    }
+    .term-mod { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .term-msg { color: var(--text); word-break: break-word; }
+    .term-st { text-align: right; font-weight: 600; font-size: 0.72rem; }
+    .st-ok { color: var(--safe); }
+    .st-warn { color: var(--suspicious); }
+    .st-flag { color: var(--malicious); }
+    .st-wait { color: var(--text-secondary); }
+
+    /* Pipeline, Data Sources, Limits, Setup */
+    .section { padding: 48px 0; border-bottom: 1px solid var(--border); }
+    .section-head { margin-bottom: 24px; max-width: 680px; }
+    .section-head h2 {
+      font-size: 1.45rem;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      margin-bottom: 8px;
+      text-wrap: balance;
+    }
+    .section-head p { font-size: 0.94rem; color: var(--text-secondary); }
+
+    .pipeline-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    .step-num {
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.72rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .step-card h3 { font-size: 0.95rem; font-weight: 600; margin-bottom: 6px; }
+    .step-card p { font-size: 0.84rem; color: var(--text-secondary); }
+
+    .sources-table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      font-size: 0.86rem;
+    }
+    .sources-table th, .sources-table td {
+      text-align: left;
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sources-table th {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--muted);
+      background: var(--surface-2);
+    }
+    .sources-table tr:last-child td { border-bottom: none; }
+    .sources-table a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+    .sources-table a:hover { color: #fff; }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    .plain-list {
+      list-style: disc;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+    }
+    .code-block {
+      background: #0b0b0e;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 12px 14px;
+      font-family: "IBM Plex Mono", monospace;
+      font-size: 0.78rem;
+      color: var(--text);
+      overflow-x: auto;
+      line-height: 1.65;
+      margin-bottom: 12px;
+    }
+    .repo-note { font-size: 0.84rem; color: var(--text-secondary); }
+    .repo-link { color: var(--text); font-family: "IBM Plex Mono", monospace; }
+
+    footer {
+      padding: 24px 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    @media (max-width: 900px) {
+      .nav-links { display: none; }
+      .result-grid, .two-col { grid-template-columns: 1fr; }
+      .pipeline-grid { grid-template-columns: 1fr 1fr; }
+      .terminal-cols { display: none; }
+      .term-row { grid-template-columns: 64px 1fr auto; }
+      .term-ts, .term-mod { display: none; }
+    }
+    @media (max-width: 600px) {
+      .pipeline-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="navbar">
+    <div class="container nav-inner">
+      <a href="#" class="brand">LocalVT</a>
+      <div class="nav-links">
+        <a href="#scanner">Scanner</a>
+        <a href="#terminal">Terminal</a>
+        <a href="#sources">Data Sources</a>
+        <a href="#limits">Limits &amp; Setup</a>
+      </div>
+      <div class="nav-right">
+        <span class="status-pill" id="ollamaPill">
+          <span class="status-dot" id="ollamaDot"></span>
+          <span id="ollamaLabel">Checking Ollama...</span>
+        </span>
+        <button type="button" class="nav-focus-btn" id="focusInputBtn">Scan URL</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero + Primary Scanner -->
+  <section class="hero" id="scanner">
+    <div class="container">
+      <h1>Check any link against phishing feeds, without sending it to anyone.</h1>
+      <p class="hero-sub">
+        Paste a URL. LocalVT checks DNS, TLS, the page's forms, and <span id="indicatorCountText">8 threat-intel sources</span>, then your local Llama 3.2 (3.2B) model explains the result.
+      </p>
+
+      <form class="scan-form" id="scanForm">
+        <input
+          type="text"
+          id="urlInput"
+          placeholder="https://example.com"
+          required
+        />
+        <button type="submit" class="scan-btn" id="scanBtn">Scan</button>
+      </form>
+
+      <div class="examples">
+        <span>Run live:</span>
+        <button type="button" class="chip" data-url="https://github.com">github.com</button>
+        <button type="button" class="chip" data-url="https://example.com">example.com</button>
+        <button type="button" class="chip" data-url="http://192.168.1.1/login">192.168.1.1/login</button>
+        <button type="button" class="chip" data-url="https://bazaar.abuse.ch/browse/">bazaar.abuse.ch/browse/</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Real Result Panel + Live Streaming Terminal -->
+  <section class="workspace" id="results">
+    <div class="container">
+      <div class="workspace-bar">
+        <div class="sample-tabs">
+          <button type="button" class="tab-btn active" data-sample="malicious">Recorded sample: fco.jkd1142.site (3/100)</button>
+          <button type="button" class="tab-btn" data-sample="safe">Recorded sample: example.com (100/100)</button>
+        </div>
+        <button type="button" class="rerun-btn" id="rerunBtn">Re-run this URL live</button>
+      </div>
+
+      <div class="error-banner" id="errorMsg"></div>
+
+      <div class="result-grid">
+        <div class="card">
+          <div class="card-title">
+            <span>Verdict &amp; explanation</span>
+            <span class="mono" id="modeBadge">Recorded sample</span>
+          </div>
+          <div class="verdict-row">
+            <span class="verdict-pill" id="verdictPill">--</span>
+            <span class="score-inline" id="scoreInline">-- / 100</span>
+          </div>
+          <div class="scanned-url" id="scannedUrl"></div>
+          <p class="site-desc" id="siteDesc"></p>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>Reasons</span></div>
+          <ul class="reasons-list" id="reasonsList"></ul>
+        </div>
+      </div>
+
+      <div class="card checks-section-card">
+        <div class="card-title"><span>Checks &amp; threat feeds</span></div>
+        <div class="engines-grid" id="enginesGrid"></div>
+        <div class="tech-grid" id="techGrid"></div>
+      </div>
+
+      <!-- Real Terminal -->
+      <div class="terminal-window" id="terminal">
+        <div class="terminal-head">
+          <span>localvt-scanner — live check stream</span>
+          <div class="terminal-meta">
+            <span id="termElapsed">0.0s</span>
+            <span class="term-state" id="termState">SAMPLE</span>
+          </div>
+        </div>
+        <div class="terminal-cols">
+          <span>Time</span>
+          <span>Stage</span>
+          <span>Module</span>
+          <span>Output</span>
+          <span style="text-align:right;">Status</span>
+        </div>
+        <div class="terminal-body" id="terminalBody"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Actual Pipeline Order -->
+  <section class="section" id="pipeline">
+    <div class="container">
+      <div class="section-head">
+        <h2>How a scan runs</h2>
+        <p>Every check below runs locally on your machine before Llama 3.2 (3.2B) sees the output.</p>
+      </div>
+      <div class="pipeline-grid">
+        <div class="step-card">
+          <div class="step-num">01 · Network &amp; TLS</div>
+          <h3>Resolve IP and certificate</h3>
+          <p>Resolves DNS via the system resolver and verifies the HTTPS certificate chain against Mozilla roots (<code>certifi</code>).</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">02 · Feeds &amp; RDAP</div>
+          <h3>Check blocklists &amp; domain age</h3>
+          <p>Matches 7 cached blocklists plus Cloudflare 1.1.1.2 DoH, and queries the authoritative RDAP server for registration age.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">03 · Page inspection</div>
+          <h3>Inspect forms &amp; scripts</h3>
+          <p>Fetches HTML and flags forms that post passwords to a different domain, obfuscated JS, executable links, or anti-bot gates.</p>
+        </div>
+        <div class="step-card">
+          <div class="step-num">04 · Local model</div>
+          <h3>Summarize with Llama 3.2</h3>
+          <p>Passes all collected signals to <code>llama3.2:latest</code> on <code>localhost:11434</code>. Deterministic guardrails cap scores on risky findings.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Data Sources -->
+  <section class="section" id="sources">
+    <div class="container">
+      <div class="section-head">
+        <h2>Data sources</h2>
+        <p>Cached locally every 6 hours (24 hours for IANA RDAP bootstrap). No API keys required.</p>
+      </div>
+      <table class="sources-table">
+        <thead>
+          <tr>
+            <th>Source</th>
+            <th>Indicators</th>
+            <th>Last updated</th>
+          </tr>
+        </thead>
+        <tbody id="sourcesBody">
+          <tr><td colspan="3" class="mono">Loading live feed counts...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Honest Limits & Setup -->
+  <section class="section" id="limits">
+    <div class="container">
+      <div class="two-col">
+        <div class="card">
+          <div class="card-title"><span>What it does NOT do</span></div>
+          <ul class="plain-list">
+            <li>Does not execute downloaded files or run a headless browser sandbox—inspection is static HTTP and HTML only.</li>
+            <li>Does not see behind login walls or anti-bot CAPTCHA gates (such as Cloudflare/hCaptcha interstitials), though it flags the gate itself.</li>
+            <li>Community blocklists lag behind brand-new phishing URLs by hours, unlike VirusTotal's 90+ commercial AV vendors.</li>
+            <li>The local 3.2B model can miss nuance in unfamiliar languages; hard score caps handle known high-risk signals instead.</li>
+          </ul>
+        </div>
+
+        <div class="card" id="setup">
+          <div class="card-title"><span>Run locally &amp; source</span></div>
+          <pre class="code-block">git clone https://github.com/shashankhegde555-debug/localvt-link-checker.git
+cd localvt-link-checker
+pip install -r requirements.txt
+ollama pull llama3.2
+python -m uvicorn app:app --host 127.0.0.1 --port 8000</pre>
+          <p class="repo-note" id="repoNote">
+            Source: <a class="repo-link" href="https://github.com/shashankhegde555-debug/localvt-link-checker" target="_blank" rel="noopener noreferrer">github.com/shashankhegde555-debug/localvt-link-checker</a>
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="container">
+    <span>LocalVT — FastAPI + local Ollama (llama3.2:latest, 3.2B)</span>
+    <span class="mono" id="footerFeeds">Loading status...</span>
+  </footer>
+
+  <script>
+    const SAMPLE_DATA = {
+      malicious: {
+        url: "https://fco.jkd1142.site",
+        model: "llama3.2:latest",
+        ai_available: true,
+        safety_score: 3,
+        verdict: "malicious",
+        description: "Unofficial game automation site asking for Garena account credentials on a 106-day-old .site domain with two password inputs.",
+        reasons: [
+          "Uses high-abuse / low-cost TLD (.site)",
+          "Random/burner alphanumeric domain pattern (jkd1142.site)",
+          "Relatively young domain (106 days old)",
+          "Collects credentials (2 password inputs) alongside cheat/bot keywords (tool auto, acc garena)"
+        ],
+        engines: {
+          "OpenPhish": { flagged: false, detail: "Clean (300 URLs)" },
+          "Phishing.Database": { flagged: false, detail: "Clean (393,352 domains)" },
+          "URLhaus Domains": { flagged: false, detail: "Clean" },
+          "Phishing Filter": { flagged: false, detail: "Clean" },
+          "Phishing Army": { flagged: false, detail: "Clean" },
+          "Blackbook C2": { flagged: false, detail: "Clean" },
+          "StevenBlack Hosts": { flagged: false, detail: "Clean" },
+          "Cloudflare Security DNS": { flagged: false, detail: "Allowed by Cloudflare 1.1.1.2" },
+          "URL & Page Heuristics": { flagged: true, detail: "5 risk indicator(s) found" }
+        },
+        rdap: { available: true, domain: "jkd1142.site", created_date: "2026-09-02", age_days: 106, registrar: "NameCheap, Inc." },
+        technical: {
+          host: "fco.jkd1142.site",
+          ip_address: "104.21.31.9",
+          ssl: { valid: true, issuer: "Google Trust Services", expires: "Jan 29 19:14:37 2027 GMT" },
+          status_code: 200,
+          password_inputs: 2,
+          title: "JK'FCO – Auto FC Online Mobile"
+        },
+        steps: [
+          { stage: "DNS", module: "socket.gethostbyname", detail: "Host fco.jkd1142.site -> IP 104.21.31.9", status: "OK", level: "ok" },
+          { stage: "TLS", module: "certifi-x509", detail: "Valid cert (Google Trust Services, exp Jan 29 2027)", status: "VALID", level: "ok" },
+          { stage: "RDAP", module: "jkd1142.site", detail: "Age: 106d (created 2026-09-02) | Registrar: NameCheap, Inc.", status: "YOUNG", level: "warn" },
+          { stage: "PAGE", module: "httpx + html-parser", detail: "HTTP 200 | Password inputs: 2 | Title: JK'FCO – Auto FC Online Mobile", status: "OK", level: "ok" },
+          { stage: "RULES", module: "URL & Page Heuristics", detail: "5 risk indicator(s) found", status: "FLAGGED", level: "flag" },
+          { stage: "LLM", module: "llama3.2:latest", detail: "Verdict: MALICIOUS | Score: 3/100", status: "MALICIOUS", level: "flag" }
+        ]
+      },
+      safe: {
+        url: "https://example.com",
+        model: "llama3.2:latest",
+        ai_available: true,
+        safety_score: 100,
+        verdict: "safe",
+        description: "IANA-reserved documentation domain registered in 1995 with valid TLS, zero password forms, and clean threat-feed status.",
+        reasons: [
+          "Domain registered since 1995-08-14 (11,449 days old)",
+          "All 8 external threat feeds and DNS checks returned clean",
+          "Valid SSL certificate issued by SSL Corporation",
+          "No password forms, redirects, or suspicious page scripts detected"
+        ],
+        engines: {
+          "OpenPhish": { flagged: false, detail: "Clean (300 URLs)" },
+          "Phishing.Database": { flagged: false, detail: "Clean (393,352 domains)" },
+          "URLhaus Domains": { flagged: false, detail: "Clean" },
+          "Phishing Filter": { flagged: false, detail: "Clean" },
+          "Phishing Army": { flagged: false, detail: "Clean" },
+          "Blackbook C2": { flagged: false, detail: "Clean" },
+          "StevenBlack Hosts": { flagged: false, detail: "Clean" },
+          "Cloudflare Security DNS": { flagged: false, detail: "Allowed by Cloudflare 1.1.1.2" },
+          "URL & Page Heuristics": { flagged: false, detail: "No suspicious URL or page patterns" }
+        },
+        rdap: { available: true, domain: "example.com", created_date: "1995-08-14", age_days: 11449, registrar: "RESERVED-Internet Assigned Numbers Authority" },
+        technical: {
+          host: "example.com",
+          ip_address: "104.20.23.154",
+          ssl: { valid: true, issuer: "SSL Corporation", expires: "Feb 22 23:53:08 2027 GMT" },
+          status_code: 200,
+          password_inputs: 0,
+          title: "Example Domain"
+        },
+        steps: [
+          { stage: "DNS", module: "socket.gethostbyname", detail: "Host example.com -> IP 104.20.23.154", status: "OK", level: "ok" },
+          { stage: "TLS", module: "certifi-x509", detail: "Valid cert (SSL Corporation, exp Feb 22 2027)", status: "VALID", level: "ok" },
+          { stage: "RDAP", module: "example.com", detail: "Age: 11449d (created 1995-08-14) | Registrar: RESERVED-IANA", status: "ESTABLISHED", level: "ok" },
+          { stage: "PAGE", module: "httpx + html-parser", detail: "HTTP 200 | Password inputs: 0 | Title: Example Domain", status: "OK", level: "ok" },
+          { stage: "RULES", module: "URL & Page Heuristics", detail: "No suspicious URL or page patterns", status: "CLEAN", level: "ok" },
+          { stage: "LLM", module: "llama3.2:latest", detail: "Verdict: SAFE | Score: 100/100", status: "SAFE", level: "ok" }
+        ]
+      }
+    };
+
+    const form = document.getElementById("scanForm");
+    const urlInput = document.getElementById("urlInput");
+    const scanBtn = document.getElementById("scanBtn");
+    const errorMsg = document.getElementById("errorMsg");
+    const terminalBody = document.getElementById("terminalBody");
+    const termState = document.getElementById("termState");
+    const termElapsed = document.getElementById("termElapsed");
+    const modeBadge = document.getElementById("modeBadge");
+
+    let currentUrl = SAMPLE_DATA.malicious.url;
+    let elapsedTimer = null;
+
+    document.getElementById("focusInputBtn").addEventListener("click", () => {
+      document.getElementById("scanner").scrollIntoView({ behavior: "smooth" });
+      urlInput.focus();
+    });
+
+    document.querySelectorAll(".chip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        urlInput.value = btn.dataset.url;
+        runLiveScan(btn.dataset.url);
+      });
+    });
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        loadSample(btn.dataset.sample);
+      });
+    });
+
+    document.getElementById("rerunBtn").addEventListener("click", () => {
+      urlInput.value = currentUrl;
+      runLiveScan(currentUrl);
+    });
+
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      const val = urlInput.value.trim();
+      if (val) runLiveScan(val);
+    });
+
+    function nowStr() {
+      return new Date().toTimeString().slice(0, 8);
+    }
+
+    function appendTermRow({ stage, module, detail, status, level }) {
+      const row = document.createElement("div");
+      row.className = "term-row";
+      const stClass = level === "ok" ? "st-ok" : level === "flag" ? "st-flag" : level === "warn" ? "st-warn" : "st-wait";
+      row.innerHTML = `
+        <span class="term-ts"></span>
+        <span><span class="stage-tag"></span></span>
+        <span class="term-mod"></span>
+        <span class="term-msg"></span>
+        <span class="term-st ${stClass}"></span>
+      `;
+      row.querySelector(".term-ts").textContent = nowStr();
+      row.querySelector(".stage-tag").textContent = stage;
+      row.querySelector(".term-mod").textContent = module;
+      row.querySelector(".term-msg").textContent = detail;
+      row.querySelector(".term-st").textContent = status;
+      terminalBody.appendChild(row);
+    }
+
+    function resetTerminal(url, stateLabel) {
+      terminalBody.innerHTML = "";
+      const cmd = document.createElement("div");
+      cmd.className = "term-cmd";
+      cmd.textContent = `$ localvt inspect "${url}" --model llama3.2:latest`;
+      terminalBody.appendChild(cmd);
+      termState.textContent = stateLabel;
+      termState.className = "term-state";
+    }
+
+    function renderResult(data, isLive) {
+      currentUrl = data.url;
+      modeBadge.textContent = isLive ? "Live scan" : "Recorded sample";
+
+      const score = Number.isFinite(data.safety_score) ? Math.round(data.safety_score) : 0;
+      const verdict = (data.verdict || "suspicious").toLowerCase();
+      const color = verdict === "safe" ? "var(--safe)" : verdict === "malicious" ? "var(--malicious)" : "var(--suspicious)";
+
+      const pill = document.getElementById("verdictPill");
+      pill.textContent = verdict;
+      pill.className = `verdict-pill v-${verdict}`;
+
+      const scoreEl = document.getElementById("scoreInline");
+      scoreEl.textContent = `${score} / 100`;
+      scoreEl.style.color = color;
+
+      document.getElementById("scannedUrl").textContent = data.url;
+      document.getElementById("siteDesc").textContent = data.description;
+
+      const reasonsList = document.getElementById("reasonsList");
+      reasonsList.innerHTML = "";
+      if (data.ai_available === false) {
+        const warn = document.createElement("li");
+        warn.textContent = `Local AI unavailable (${data.ai_error || "offline"}) — verdict computed from threat feeds and deterministic rules.`;
+        reasonsList.appendChild(warn);
+      }
+      (data.reasons || []).forEach(r => {
+        const li = document.createElement("li");
+        li.textContent = r;
+        reasonsList.appendChild(li);
+      });
+
+      const enginesGrid = document.getElementById("enginesGrid");
+      enginesGrid.innerHTML = "";
+      Object.entries(data.engines || {}).forEach(([name, info]) => {
+        const flagged = Boolean(info.flagged);
+        const row = document.createElement("div");
+        row.className = "engine-row";
+        row.innerHTML = `<div><div class="engine-name"></div><div class="engine-detail"></div></div><span class="badge"></span>`;
+        row.querySelector(".engine-name").textContent = name;
+        row.querySelector(".engine-detail").textContent = info.detail || "";
+        const badge = row.querySelector(".badge");
+        badge.textContent = flagged ? "Flagged" : "Clean";
+        badge.className = `badge ${flagged ? "b-flagged" : "b-clean"}`;
+        enginesGrid.appendChild(row);
+      });
+
+      const tech = data.technical || {};
+      const rdap = data.rdap || {};
+      const ageText = rdap.available
+        ? `${rdap.age_days ?? "?"} days (${rdap.created_date || "unknown"})`
+        : (rdap.detail || "Unavailable");
+
+      const items = [
+        ["Host", tech.host || "N/A"],
+        ["IP Address", tech.ip_address || "Unresolved"],
+        ["Domain Age (RDAP)", ageText],
+        ["Registrar", rdap.available ? (rdap.registrar || "Unknown") : "Unavailable"],
+        ["HTTP Status", tech.status_code ?? "Unreachable"],
+        ["TLS Certificate", tech.ssl?.valid ? `Valid (${tech.ssl.issuer})` : (tech.ssl?.error || "Invalid")],
+        ["Password Inputs", tech.password_inputs ? `${tech.password_inputs} detected` : "0"],
+        ["Page Title", tech.title || "N/A"]
+      ];
+
+      const techGrid = document.getElementById("techGrid");
+      techGrid.innerHTML = "";
+      items.forEach(([k, v]) => {
+        const cell = document.createElement("div");
+        cell.className = "tech-cell";
+        cell.innerHTML = `<div class="tech-k"></div><div class="tech-v"></div>`;
+        cell.querySelector(".tech-k").textContent = k;
+        cell.querySelector(".tech-v").textContent = v;
+        techGrid.appendChild(cell);
+      });
+    }
+
+    function loadSample(key) {
+      const sample = SAMPLE_DATA[key];
+      errorMsg.style.display = "none";
+      termElapsed.textContent = "sample";
+      resetTerminal(sample.url, "SAMPLE");
+      sample.steps.forEach(appendTermRow);
+      renderResult(sample, false);
+    }
+
+    async function runLiveScan(url) {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      errorMsg.style.display = "none";
+      scanBtn.disabled = true;
+      resetTerminal(url, "SCANNING");
+      termState.classList.add("running");
+      document.getElementById("results").scrollIntoView({ behavior: "smooth", block: "start" });
+
+      const t0 = performance.now();
+      clearInterval(elapsedTimer);
+      elapsedTimer = setInterval(() => {
+        termElapsed.textContent = `${((performance.now() - t0) / 1000).toFixed(1)}s`;
+      }, 100);
+
+      try {
+        const res = await fetch("/api/scan/stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url })
+        });
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          throw new Error(errJson.detail || `HTTP ${res.status}`);
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            const msg = JSON.parse(line);
+            if (msg.type === "step") {
+              appendTermRow(msg);
+            } else if (msg.type === "result") {
+              const sec = ((performance.now() - t0) / 1000).toFixed(1);
+              termElapsed.textContent = `${sec}s`;
+              appendTermRow({
+                stage: "DONE",
+                module: msg.data.model,
+                detail: `Finished in ${sec}s -> ${String(msg.data.verdict).toUpperCase()} (${msg.data.safety_score}/100)`,
+                status: String(msg.data.verdict).toUpperCase(),
+                level: msg.data.verdict === "safe" ? "ok" : msg.data.verdict === "malicious" ? "flag" : "warn"
+              });
+              renderResult(msg.data, true);
+            } else if (msg.type === "error") {
+              throw new Error(msg.detail || "Scan error");
+            }
+          }
+        }
+        termState.textContent = "COMPLETE";
+        termState.className = "term-state done";
+      } catch (err) {
+        errorMsg.textContent = err.message;
+        errorMsg.style.display = "block";
+        appendTermRow({ stage: "ERR", module: "scanner", detail: err.message, status: "FAILED", level: "flag" });
+        termState.textContent = "ERROR";
+        termState.className = "term-state";
+      } finally {
+        clearInterval(elapsedTimer);
+        scanBtn.disabled = false;
+      }
+    }
+
+    async function loadStatus() {
+      const dot = document.getElementById("ollamaDot");
+      const label = document.getElementById("ollamaLabel");
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+
+        if (data.ollama_online && data.model_ready) {
+          dot.className = "status-dot online";
+          label.textContent = `Ollama online · ${data.model}`;
+        } else if (data.ollama_online) {
+          dot.className = "status-dot offline";
+          label.textContent = `Ollama online · model missing`;
+        } else {
+          dot.className = "status-dot offline";
+          label.textContent = "Ollama offline";
+        }
+
+        const total = Number(data.total_indicators || 0).toLocaleString();
+        document.getElementById("indicatorCountText").textContent = `${total} cached indicators across 8 threat sources`;
+        document.getElementById("footerFeeds").textContent = `${total} threat indicators loaded`;
+
+        const tbody = document.getElementById("sourcesBody");
+        tbody.innerHTML = "";
+        (data.sources || []).forEach(src => {
+          const tr = document.createElement("tr");
+          const countText = src.count !== null && src.count !== undefined
+            ? `${Number(src.count).toLocaleString()} ${src.unit}`
+            : src.unit;
+          tr.innerHTML = `<td><a target="_blank" rel="noopener noreferrer"></a></td><td class="mono"></td><td class="mono"></td>`;
+          const a = tr.querySelector("a");
+          a.href = src.url;
+          a.textContent = src.name;
+          tr.children[1].textContent = countText;
+          tr.children[2].textContent = src.updated_at || "Unknown";
+          tbody.appendChild(tr);
+        });
+      } catch {
+        dot.className = "status-dot offline";
+        label.textContent = "Status unavailable";
+      }
+    }
+
+    loadSample("malicious");
+    loadStatus();
+  </script>
+</body>
+</html>
