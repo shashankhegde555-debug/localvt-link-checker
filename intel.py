@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -8,7 +9,9 @@ from urllib.parse import urlparse
 
 import httpx
 
-CACHE_DIR = Path(__file__).parent / "cache"
+IS_VERCEL = bool(os.environ.get("VERCEL"))
+CACHE_DIR = Path("/tmp/localvt_cache") if IS_VERCEL else (Path(__file__).parent / "cache")
+OLLAMA_BASE_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434").rstrip("/")
 CACHE_TTL_SECONDS = 6 * 3600  # 6 hours
 IANA_TTL_SECONDS = 24 * 3600  # 24 hours
 
@@ -93,13 +96,19 @@ class ThreatFeedStore:
     async def _download_if_stale(
         self, client: httpx.AsyncClient, url: str, dest: Path, ttl: int = CACHE_TTL_SECONDS
     ) -> str:
-        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        try:
+            CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
         if self._cache_fresh(dest, ttl=ttl):
             return dest.read_text(encoding="utf-8", errors="ignore")
         try:
             resp = await client.get(url, follow_redirects=True, timeout=25.0)
             resp.raise_for_status()
-            dest.write_text(resp.text, encoding="utf-8")
+            try:
+                dest.write_text(resp.text, encoding="utf-8")
+            except OSError:
+                pass
             return resp.text
         except Exception:
             if dest.exists():
@@ -302,10 +311,12 @@ feed_store = ThreatFeedStore()
 
 
 async def check_ollama_health(model_name: str = "llama3.2:latest") -> dict[str, Any]:
-    """Ping local Ollama daemon to report real live availability."""
+    """Ping local or configured Ollama daemon to report real live availability."""
+    if IS_VERCEL and ("localhost" in OLLAMA_BASE_URL or "127.0.0.1" in OLLAMA_BASE_URL):
+        return {"online": False, "model_ready": False, "error": "Cloud host without OLLAMA_URL"}
     try:
         async with httpx.AsyncClient(timeout=2.0) as client:
-            resp = await client.get("http://localhost:11434/api/tags")
+            resp = await client.get(f"{OLLAMA_BASE_URL}/api/tags")
             resp.raise_for_status()
             models = [m.get("name", "") for m in resp.json().get("models", [])]
             has_model = any(m == model_name or m.startswith(model_name.split(":")[0]) for m in models)

@@ -15,6 +15,8 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 from intel import (
+    IS_VERCEL,
+    OLLAMA_BASE_URL,
     check_cloudflare_security_dns,
     check_ollama_health,
     check_rdap_domain,
@@ -24,7 +26,7 @@ from intel import (
 
 app = FastAPI(title="LocalVT Link Checker")
 
-OLLAMA_URL = "http://localhost:11434/api/generate"
+OLLAMA_URL = f"{OLLAMA_BASE_URL}/api/generate"
 OLLAMA_MODEL = "llama3.2:latest"
 OLLAMA_PARAMS = "3.2B (Q4_K_M)"
 
@@ -370,6 +372,8 @@ Signals:
         "options": {"temperature": 0.1, "num_ctx": 4096, "num_predict": 350},
     }
     try:
+        if IS_VERCEL and ("localhost" in OLLAMA_BASE_URL or "127.0.0.1" in OLLAMA_BASE_URL):
+            raise RuntimeError("Hosted on Vercel without remote OLLAMA_URL configured")
         async with httpx.AsyncClient(timeout=90.0) as client:
             resp = await client.post(OLLAMA_URL, json=payload)
             resp.raise_for_status()
