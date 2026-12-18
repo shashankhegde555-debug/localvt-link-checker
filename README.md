@@ -4,6 +4,8 @@ Check any link against phishing feeds, without sending it to a scanning service.
 
 Paste a URL: only the hostname goes to Cloudflare DNS (`1.1.1.2` DoH) and authoritative RDAP servers, while your machine fetches the page directly and runs **Llama 3.2 (3.2B)** via Ollama to write the plain-English summary. Scores and verdicts are rule-based and reproducible.
 
+- **Live Hosted Demo**: https://localvt-link-checker.vercel.app *(runs all 8 lists/lookups, RDAP, and deterministic rules; Ollama summaries run locally or when `OLLAMA_URL` is configured).*
+
 ## Privacy & Architecture
 
 - **What leaves your machine**:
@@ -52,3 +54,7 @@ python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
 Open `http://127.0.0.1:8000`.
+
+### Deploying on Vercel
+
+The repository includes `vercel.json` configured for FastAPI (`app.py`, `maxDuration: 60`). In cloud deployments, blocklist caches are stored in `/tmp/localvt_cache`. Optionally set `OLLAMA_URL` in Vercel environment variables if you expose a remote/tunneled Ollama endpoint.
