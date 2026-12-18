@@ -8,6 +8,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 import httpx
+import tldextract
 
 IS_VERCEL = bool(os.environ.get("VERCEL"))
 CACHE_DIR = Path("/tmp/localvt_cache") if IS_VERCEL else (Path(__file__).parent / "cache")
@@ -34,23 +35,62 @@ EXTRA_RDAP_SERVERS = {
     "li": "https://rdap.nic.ch",
 }
 
-MULTI_PART_TLDS = {
-    "co.uk", "org.uk", "ac.uk", "gov.uk",
-    "com.au", "net.au", "org.au",
-    "co.in", "net.in", "org.in",
-    "co.jp", "ne.jp", "or.jp",
-    "com.br", "com.mx", "co.za", "co.nz",
-}
+_TLD_EXTRACTOR = tldextract.TLDExtract(
+    suffix_list_urls=(),
+    include_psl_private_domains=True,
+    cache_dir=None,
+)
+
+# Supplement PSL private domains with common shared/free hosting platforms
+# whose tenant subdomains should not inherit the platform's domain age.
+SHARED_HOSTING_SUFFIXES = frozenset({
+    "github.io",
+    "pages.dev",
+    "vercel.app",
+    "herokuapp.com",
+    "netlify.app",
+    "workers.dev",
+    "blogspot.com",
+    "appspot.com",
+    "s3.amazonaws.com",
+    "fly.dev",
+    "railway.app",
+    "up.railway.app",
+    "onrender.com",
+    "render.com",
+    "firebaseapp.com",
+    "web.app",
+    "webflow.io",
+    "glitch.me",
+    "replit.app",
+    "azurewebsites.net",
+    "cloudfront.net",
+    "wordpress.com",
+    "wixsite.com",
+    "weebly.com",
+    "surge.sh",
+    "ngrok.io",
+    "ngrok-free.app",
+    "trycloudflare.com",
+})
 
 
 def extract_registrable_domain(host: str) -> str:
-    parts = [p for p in host.lower().strip(".").split(".") if p]
-    if len(parts) <= 2:
-        return ".".join(parts)
-    last_two = ".".join(parts[-2:])
-    if last_two in MULTI_PART_TLDS and len(parts) >= 3:
-        return ".".join(parts[-3:])
-    return last_two
+    """Return the registrable domain using an offline Public Suffix List snapshot."""
+    clean = (host or "").strip().lower().rstrip(".")
+    if not clean:
+        return ""
+    ext = _TLD_EXTRACTOR(clean)
+    return ext.top_domain_under_public_suffix or ""
+
+
+def _is_shared_hosting_host(clean_host: str, ext: Any) -> bool:
+    if getattr(ext, "is_private", False):
+        return True
+    return any(
+        clean_host == suffix or clean_host.endswith(f".{suffix}")
+        for suffix in SHARED_HOSTING_SUFFIXES
+    )
 
 
 def _parse_domain_lines(text: str) -> set[str]:
@@ -187,6 +227,7 @@ class ThreatFeedStore:
                 "count": len(self.openphish_urls),
                 "unit": "URLs",
                 "updated_at": self._file_updated_iso(CACHE_DIR / "openphish.txt"),
+                "notes": "Active phishing URLs",
             },
             {
                 "name": "Phishing.Database",
@@ -194,6 +235,7 @@ class ThreatFeedStore:
                 "count": len(self.phishing_db_hosts),
                 "unit": "domains",
                 "updated_at": self._file_updated_iso(CACHE_DIR / "phishing_db.txt"),
+                "notes": "Active phishing domains",
             },
             {
                 "name": "URLhaus Domains (Curben mirror)",
@@ -201,6 +243,7 @@ class ThreatFeedStore:
                 "count": len(self.urlhaus_hosts),
                 "unit": "domains",
                 "updated_at": self._file_updated_iso(CACHE_DIR / "urlhaus.txt"),
+                "notes": "Malware distribution domains (abuse.ch URLhaus mirror)",
             },
             {
                 "name": "Phishing Filter (PhishTank + OpenPhish)",
@@ -208,6 +251,7 @@ class ThreatFeedStore:
                 "count": len(self.phishing_filter_hosts),
                 "unit": "domains",
                 "updated_at": self._file_updated_iso(CACHE_DIR / "phishing_filter.txt"),
+                "notes": "Mirrors PhishTank and OpenPhish (overlaps with OpenPhish Community)",
             },
             {
                 "name": "Phishing Army Extended",
@@ -215,6 +259,7 @@ class ThreatFeedStore:
                 "count": len(self.phishing_army_hosts),
                 "unit": "domains",
                 "updated_at": self._file_updated_iso(CACHE_DIR / "phishing_army.txt"),
+                "notes": "Aggregated phishing domain blocklist",
             },
             {
                 "name": "Stamparm Blackbook",
@@ -222,6 +267,7 @@ class ThreatFeedStore:
                 "count": len(self.blackbook_hosts),
                 "unit": "domains",
                 "updated_at": self._file_updated_iso(CACHE_DIR / "blackbook.txt"),
+                "notes": "Malware C2 domain list",
             },
             {
                 "name": "StevenBlack Hosts",
@@ -229,6 +275,7 @@ class ThreatFeedStore:
                 "count": len(self.stevenblack_hosts),
                 "unit": "domains",
                 "updated_at": self._file_updated_iso(CACHE_DIR / "stevenblack.txt"),
+                "notes": "Primarily ads and trackers (weak risk penalty, not a malicious verdict)",
             },
             {
                 "name": "Cloudflare Security DNS (1.1.1.2)",
@@ -236,6 +283,7 @@ class ThreatFeedStore:
                 "count": None,
                 "unit": "live DoH",
                 "updated_at": "Real-time",
+                "notes": "Live malware and phishing DNS-over-HTTPS check",
             },
             {
                 "name": "IANA RDAP Bootstrap",
@@ -243,11 +291,11 @@ class ThreatFeedStore:
                 "count": len(self.rdap_tld_map),
                 "unit": "TLDs",
                 "updated_at": self._file_updated_iso(CACHE_DIR / "iana_rdap.json"),
+                "notes": "Authoritative RDAP server map (lookup metadata, not a threat list)",
             },
         ]
-        total_indicators = sum(s["count"] for s in sources[:7] if isinstance(s["count"], int))
         return {
-            "total_indicators": total_indicators,
+            "list_count": 8,
             "sources": sources,
         }
 
@@ -355,9 +403,25 @@ async def check_cloudflare_security_dns(host: str) -> dict[str, Any]:
 
 async def check_rdap_domain(host: str) -> dict[str, Any]:
     """Fetch registration date, domain age, and registrar via authoritative RDAP."""
-    domain = extract_registrable_domain(host)
+    clean_host = (host or "").strip().lower().rstrip(".")
+    ext = _TLD_EXTRACTOR(clean_host)
+    domain = ext.top_domain_under_public_suffix
+
+    if clean_host and _is_shared_hosting_host(clean_host, ext):
+        return {
+            "available": False,
+            "domain": domain or clean_host,
+            "age_meaningful": False,
+            "detail": "Shared hosting suffix (domain age not meaningful)",
+        }
+
     if not domain or "." not in domain:
-        return {"available": False, "domain": host, "detail": "Not a public domain"}
+        return {
+            "available": False,
+            "domain": clean_host,
+            "age_meaningful": False,
+            "detail": "Not a public domain",
+        }
 
     tld = domain.rsplit(".", 1)[-1].lower()
     candidates = []
@@ -380,7 +444,12 @@ async def check_rdap_domain(host: str) -> dict[str, Any]:
                     break
 
         if not data:
-            return {"available": False, "domain": domain, "detail": f"RDAP HTTP {last_status}"}
+            return {
+                "available": False,
+                "domain": domain,
+                "age_meaningful": True,
+                "detail": f"RDAP HTTP {last_status}",
+            }
 
         created_str = None
         for ev in data.get("events", []):
@@ -412,9 +481,15 @@ async def check_rdap_domain(host: str) -> dict[str, Any]:
         return {
             "available": True,
             "domain": domain,
+            "age_meaningful": True,
             "created_date": created_date,
             "age_days": age_days,
             "registrar": registrar,
         }
     except Exception as exc:
-        return {"available": False, "domain": domain, "detail": str(exc)}
+        return {
+            "available": False,
+            "domain": domain,
+            "age_meaningful": True,
+            "detail": str(exc),
+        }
